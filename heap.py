@@ -4,6 +4,7 @@
 class MinHeap:
     def __init__(self):
         self.heap_array = []
+        self._seq = 0
         
     def percolate_up(self, node_index):
         while node_index > 0:
@@ -80,4 +81,32 @@ class MinHeap:
     
     def __len__(self):
         return len(self.heap_array)
-        
+
+    # --- Resend-deadline API (used by NewSender in new_link.py) ---
+
+    def push(self, deadline, entry):
+        # seq breaks ties on equal deadlines, so entry is never compared,
+        # and equal deadlines come out in insertion order.
+        self.insert((deadline, self._seq, entry))
+        self._seq += 1
+
+    def peek(self):
+        # O(1): the minimum is always at the root.
+        if len(self.heap_array) == 0:
+            return None
+        return self.heap_array[0]
+
+    def peek_deadline(self):
+        # O(1): deadline of the root tuple, or None if empty.
+        if len(self.heap_array) == 0:
+            return None
+        return self.heap_array[0][0]
+
+    def pop_due(self, now):
+        # Remove every entry with deadline <= now, smallest deadline first.
+        # O(1) when nothing is due, O(k log n) for k due entries.
+        due = []
+        while len(self.heap_array) > 0 and self.heap_array[0][0] <= now:
+            _, _, entry = self.remove()
+            due.append(entry)
+        return due
