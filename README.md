@@ -38,6 +38,9 @@ pip install -r requirements.txt
 python workload.py                  # write preset traces to traces/*.json
 python sim.py                       # sanity-check the simulator with a placeholder protocol
 python demo.py                      # old vs new on every scenario
+python demo.py --list               # list scenarios (incl. blackout: 15 s total outage)
+python demo.py blackout -p new old16   # one scenario, chosen protocols (new, old16, old8, ff)
+python demo.py stress --seed 7      # override the random seed
 python bench_heap.py                # heap benchmark (bootstrap)
 python -m unittest discover tests   # run the test suite
 ```
