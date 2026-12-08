@@ -1,9 +1,4 @@
-"""Min-heap from HW09, reused as NewSender's queue of resend deadlines.
-
-The HW09 code had two flipped comparisons, fixed and marked EDIT 1 and EDIT 2.
-Added for new_link.py: push, peek, peek_deadline and pop_due, which store
-(deadline, seq, entry) tuples so ties come out in insertion order.
-"""
+"""Min-heap from HW09, reused as NewSender's queue of resend deadlines."""
 
 
 class MinHeap:
@@ -17,7 +12,7 @@ class MinHeap:
             parent_index = (node_index - 1) // 2
 
             # check for a violation of the min heap property
-            if self.heap_array[node_index] >= self.heap_array[parent_index]:   # EDIT 1: <= became >=
+            if self.heap_array[node_index] >= self.heap_array[parent_index]:   
                 # no violation, so percolate up is done.
                 return
             else:
@@ -41,7 +36,7 @@ class MinHeap:
             min_index = -1
             i = 0
             while i < 2 and i + child_index < len(self.heap_array):
-                if self.heap_array[i + child_index] < min_value:   # EDIT 2: > became <
+                if self.heap_array[i + child_index] < min_value:  
                     min_value = self.heap_array[i + child_index]
                     min_index = i + child_index
                 i = i + 1

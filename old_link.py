@@ -106,7 +106,7 @@ class OldSender:
         # mirrors userInterface.py: Message(new=True, ...) then scheduler.addMessage().
         # The ID is taken when the message is created, not when it is sent.
         msg_id = self.message_count
-        self.message_count += 1             # mirrors message.py: never wraps
+        self.message_count += 1             #  never wraps
         self.outbox.append(Packet(0, msg_id, event.kind, event.size, uid=event.uid))
 
     def poll(self, now_ms):
