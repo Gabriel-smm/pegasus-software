@@ -2,76 +2,96 @@
 
 CSE 20312 (Data Structures) final project.
 
-## Motivation
+The Domer Rover's radio link carries two kinds of traffic from base station to rover:
 
-The Domer Rover's radio link carries two kinds of traffic from the base station
-to the rover: high-rate **drive** commands, where only the newest one matters,
-and **reliable commands** (mode changes, goals, file requests), which must be
-delivered exactly once or reported as failed. The current message logic in
-phoenix-software handles resends, duplicates and sender restarts in ways that
-can flood the channel, deliver stale or duplicate messages, or lose track of
-what was sent.
+- **Drive** commands: high rate, only the newest one matters.
+- **Reliable commands** (mode changes, goals, file requests): must arrive exactly once, or be reported as failed.
 
-This project simulates that logic against a redesign built on class data
-structures:
+The current message logic in phoenix-software can lose commands without telling anyone, deliver stale drive commands, and keep growing its tracking state forever. This project simulates that logic (**old**) next to a redesign built on class data structures (**new**). Both run on the same traffic trace and the same lossy channel (same loss, outages, restarts and seed), so any difference comes from the protocol logic alone.
 
-- a **min-heap of resend deadlines**, so the sender only looks at messages that
-  are actually due;
-- a **ring buffer + set dedup window**, giving O(1) duplicate checks with
-  bounded memory and a reset on sender restart;
-- **wrap-safe sequence numbers**, so ordering stays correct after the 16-bit
-  counter wraps around.
+## The redesign
 
-Both versions run on the same traffic traces and the same lossy channel
-(same loss, outages, restarts and random seed), so any difference in the
-results comes from the protocol logic alone.
+| Structure | File | What it does |
+|-----------|------|--------------|
+| Min-heap of resend deadlines | `heap.py` | The sender only touches messages that are due: O(1) to check, O(log n) per resend. |
+| Ring buffer + set dedup window | `dedup.py` | O(1) duplicate check with bounded memory; resets when the sender restarts. |
+| Wrap-safe sequence numbers | `new_link.py` | 16-bit counter that wraps at 65536 without breaking ordering. |
 
-## How to run
+## Quick start
 
 Requires Python 3.10+.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-python workload.py                  # write preset traces to traces/*.json
-python sim.py                       # sanity-check the simulator with a placeholder protocol
-python demo.py                      # old vs new on every scenario
-python demo.py --list               # list scenarios (incl. blackout: 15 s total outage)
-python demo.py blackout -p new old16   # one scenario, chosen protocols (new, old16, old8, ff)
-python demo.py stress --seed 7      # override the random seed
-python bench_heap.py                # heap benchmark (bootstrap)
-python -m unittest discover tests   # run the test suite
+python demo.py                       # old vs new on every scenario
+python demo.py --list                # list scenarios
+python demo.py blackout -p new old16 # one scenario, chosen protocols (new, old16, old8, ff)
+python demo.py stress --seed 7       # override the random seed
+python plot_state.py                 # plots/sender_state.png
+python bench_links.py                # old vs new speed and state size
+python workload.py                   # write the preset traces to traces/*.json
+python -m unittest discover tests    # test suite
 ```
+
+## Results
+
+Old (`old16`, the real 16-bit IDs) vs new, from `python demo.py`, seed 1.
+
+| Scenario | Commands delivered | Silently lost | Stale drives | Final sender state |
+|----------|-------------------:|--------------:|-------------:|-------------------:|
+|          | old / new          | old / new     | old / new    | old / new          |
+| clean    | 35 / 35 of 35      | 0 / 0         | 0 / 0        | 1,196 / 0          |
+| lossy    | 33 / 35 of 35      | 2 / 0         | 9 / 0        | 1,099 / 0          |
+| outage   | 33 / 35 of 35      | 2 / 0         | 4 / 0        | 1,118 / 0          |
+| restart  | 18 / 35 of 35      | 17 / 0        | 0 / 0        | 566 / 0            |
+| stress   | 32 / 62 of 62      | 30 / 0        | 12 / 0       | 1,018 / 0          |
+| long     | 429 / 449 of 449   | 20 / 0        | 44 / 0       | 17,222 / 0         |
+| blackout | 25 / 33 of 35      | 10 / 0        | 4 / 0        | 1,004 / 0          |
+
+- **New never loses a command silently.** In `blackout` (a 15 s total outage, longer than the new sender's ~12 s give-up window) it reports the 2 commands it could not deliver as failed; old loses 10 without a word.
+- **New never delivers a stale drive command**, and has no duplicates or replays in any scenario.
+- **Old's sender state only grows.** New's drops back to zero once everything is acknowledged:
+
+![Sender state over time, old vs new](plots/sender_state.png)
+
+`old8` (same old logic, 8-bit IDs) shows the ID overflow bug quickly: it stops sending after 256 messages. `ff` (send once, no ACKs) is a baseline.
+
+## Bootstrap
+
+`heap.py` is the min-heap from HW09. Added for the sender: `push`, `peek`, `peek_deadline` and `pop_due`, which store `(deadline, seq, entry)` so equal deadlines come out in insertion order.
+
+## Testing
+
+```bash
+python -m unittest discover tests
+```
+
+| File | Covers |
+|------|--------|
+| `test_heap.py` | Heap order, the deadline API, tie-breaking |
+| `test_dedup.py` | Dedup window: duplicates, eviction, session reset |
+| `test_links.py` | Each old-link bug, and the new-link behaviour that fixes it |
+| `test_sim.py` | Old and new through `sim.run()`: determinism, same workload, stress, restart, sender state |
+| `test_demo.py` | Blackout reporting and the `demo.py` CLI |
 
 ## Project structure
 
 ```
 .
-├── workload.py      # traffic traces and scenarios
-├── sim.py           # lossy channel simulator and scoring
-├── heap.py          # min-heap (from HW09)
-├── dedup.py         # ring buffer + set dedup window with session reset
+├── workload.py      # scenarios and traffic traces
+├── sim.py           # lossy channel, run() scoring
+├── heap.py          # min-heap (HW09)
+├── dedup.py         # ring buffer + set dedup window
 ├── old_link.py      # OldSender / OldReceiver: current phoenix-software logic
-├── new_link.py      # NewSender / NewReceiver: redesign using heap.py and dedup.py
-├── demo.py          # runs old vs new on each scenario, prints comparison tables
-├── bench_heap.py    # heap.py vs heapq benchmark
+├── new_link.py      # NewSender / NewReceiver: the redesign
+├── demo.py          # old vs new comparison tables
+├── plot_state.py    # sender state plot
+├── bench_links.py   # old vs new timing benchmark
 ├── plots/           # generated figures
-├── traces/          # generated by `python workload.py`
+├── traces/          # generated by workload.py
 └── tests/           # unittest suite
 ```
 
 Modules live flat in the root because `sim.py` imports `workload` directly.
-
-## Results
-
-TBD
-
-## Bootstrap
-
-TBD
-
-## Testing
-
-TBD

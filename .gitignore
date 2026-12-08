@@ -27,5 +27,4 @@ env/
 .DS_Store
 
 # Project
-plots/*.png
 CLAUDE.md

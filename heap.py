@@ -1,4 +1,9 @@
-# My HW09 heap goes here (bootstrap)
+"""Min-heap from HW09, reused as NewSender's queue of resend deadlines.
+
+The HW09 code had two flipped comparisons, fixed and marked EDIT 1 and EDIT 2.
+Added for new_link.py: push, peek, peek_deadline and pop_due, which store
+(deadline, seq, entry) tuples so ties come out in insertion order.
+"""
 
 
 class MinHeap:
